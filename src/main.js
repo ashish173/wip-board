@@ -40,7 +40,7 @@ const ICON = {
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg>'
 }
 
-const ui = { focus: null }
+const ui = { focus: null, open: new Set() } // open: stacks expanded in place, as "box:priority"
 
 // ---------------------------------------------------------------- helpers
 
@@ -152,14 +152,22 @@ function notesHTML(list, box, allowStacks) {
       const grp = shown.filter((n) => n.priority === p)
       if (grp.length < 2) continue
       shown = shown.filter((n) => n.priority !== p)
-      stacks.push({ p, count: grp.length })
+      stacks.push({ p, notes: grp })
     }
   }
+  // A stack opens in place: its notes join the box as normal, draggable cards,
+  // followed by a small control to fold them back into a stack.
   const stackHTML = stacks
-    .map(
-      (s) =>
-        `<button class="stack p${s.p}" data-act="stack" data-box="${box}" data-p="${s.p}" aria-label="Open stack of ${s.count} ${s.p === 3 ? 'green' : 'yellow'} notes"><span class="dot p${s.p}"></span>${s.count} ${s.p === 3 ? 'green' : 'yellow'} notes<small>tap to open</small></button>`
-    )
+    .map(({ p, notes }) => {
+      const colour = p === 3 ? 'green' : 'yellow'
+      if (ui.open.has(`${box}:${p}`)) {
+        return (
+          notes.map((n) => cardHTML(n)).join('') +
+          `<button class="stack-fold" data-act="stack" data-box="${box}" data-p="${p}" aria-label="Stack the ${colour} notes again"><span class="ldot p${p}"></span>Stack ${notes.length} ${colour}</button>`
+        )
+      }
+      return `<button class="stack p${p}" data-act="stack" data-box="${box}" data-p="${p}" aria-label="Open stack of ${notes.length} ${colour} notes"><span class="dot p${p}"></span>${notes.length} ${colour} notes<small>tap to open</small></button>`
+    })
     .join('')
   return `<div class="notes">${shown.map((n) => cardHTML(n)).join('')}${stackHTML}</div>`
 }
@@ -261,7 +269,11 @@ function render() {
   const limit = s.settings.wipLimit
   const active = g.waiting.length + g.inprocess.length + g.help.length
   const free =
-    active < limit ? `${limit - active} free` : active === limit ? 'limit reached' : `over by ${active - limit}`
+    active < limit
+      ? `${limit - active} free`
+      : active === limit
+        ? 'limit reached'
+        : `over by ${active - limit} <button class="btn-park" data-act="park">Move ${active - limit} to Later</button>`
 
   let boardInner
   if (ui.focus === 'later') boardInner = laterHTML(g.later)
@@ -312,6 +324,7 @@ function toast(msg, undoSnap) {
   toastLayer.innerHTML = `<div class="toast" role="status"><span>${esc(msg)}</span>${undoSnap ? '<button type="button">Undo</button>' : ''}</div>`
   if (undoSnap) {
     toastLayer.querySelector('button').addEventListener('click', () => {
+      if (undoWouldOverflow(undoSnap)) return toast("Can't undo: your board is at its WIP limit")
       store.restore(undoSnap)
       toast('Undone')
     })
@@ -643,16 +656,46 @@ function openEdit(id) {
   })
 }
 
-function openStack(box, p) {
-  const g = grouped()
-  const list = (g[box] || []).filter((n) => n.priority === Number(p))
-  const dlg = openDialog(
-    `<div class="dlg-head"><h3>${list.length} ${Number(p) === 3 ? 'green' : 'yellow'} notes in ${LABEL[box]}</h3><button class="x" data-r="x" aria-label="Close">×</button></div>
-     <div class="stack-list">${list.map((n) => cardHTML(n, { interactive: false })).join('')}</div>`,
-    { kind: 'stack' }
-  )
-  dlg.querySelector('[data-r="x"]').addEventListener('click', () => closeDialog())
-  dlg.querySelectorAll('.note[data-id]').forEach((c) => c.addEventListener('click', () => openView(c.dataset.id)))
+function toggleStack(box, p) {
+  const key = `${box}:${p}`
+  if (ui.open.has(key)) ui.open.delete(key)
+  else ui.open.add(key)
+  render()
+}
+
+// ---------------------------------------------------------------- WIP guard
+
+// Notes to send to the Later pile so the board fits the limit:
+// Waiting first, then Help Needed, then In Process; lowest priority, newest first.
+function overflowIds(notes, limit) {
+  const active = notes.filter((n) => !n.deleted && ACTIVE.includes(n.status))
+  const extra = active.length - limit
+  if (extra <= 0) return []
+  const rank = { waiting: 0, help: 1, inprocess: 2 }
+  return active
+    .sort((a, b) => rank[a.status] - rank[b.status] || b.priority - a.priority || Date.parse(b.enteredAt) - Date.parse(a.enteredAt))
+    .slice(0, extra)
+    .map((n) => n.id)
+}
+
+function parkExtras() {
+  const ids = overflowIds(store.liveNotes(), store.get().settings.wipLimit)
+  if (!ids.length) return
+  const snap = store.snapshot(ids)
+  for (const id of ids) store.moveNote(id, 'later')
+  toast(`Moved ${ids.length} note${ids.length === 1 ? '' : 's'} to the Later pile`, snap)
+}
+
+// Would undoing this snapshot push the board over its WIP limit?
+function undoWouldOverflow(snap) {
+  const now = store.activeCount()
+  let after = now
+  for (const s of snap.notes) {
+    const cur = store.note(s.id)
+    if (cur && ACTIVE.includes(cur.status)) after--
+    if (!s.missing && !s.deleted && ACTIVE.includes(s.status)) after++
+  }
+  return after > snap.wipLimit && after > now
 }
 
 function askHelp(id) {
@@ -870,8 +913,13 @@ function openBackup() {
       secondary: 'Replace with backup',
       onPrimary: () => openBackup(),
       onSecondary: () => {
-        store.replaceBoard(parsed.notes, parsed.wipLimit)
-        toast(`Restored ${parsed.notes.length} note${parsed.notes.length === 1 ? '' : 's'}`)
+        // never restore a board that breaks the WIP limit: extras go to the Later pile
+        const limit = parsed.wipLimit || store.get().settings.wipLimit
+        const park = new Set(overflowIds(parsed.notes, limit))
+        const notes = parsed.notes.map((n) => (park.has(n.id) ? { ...n, status: 'later', completedAt: null } : n))
+        store.replaceBoard(notes, parsed.wipLimit)
+        const base = `Restored ${notes.length} note${notes.length === 1 ? '' : 's'}`
+        toast(park.size ? `${base}. ${park.size} went to the Later pile to fit your WIP limit.` : base)
       }
     })
   }
@@ -1065,9 +1113,16 @@ function onBoardClick(e) {
     const s = store.get()
     switch (act) {
       case 'new': return openNew()
-      case 'lower':
-        if (s.settings.wipLimit > 1) store.setWipLimit(s.settings.wipLimit - 1)
+      case 'lower': {
+        const next = s.settings.wipLimit - 1
+        const active = store.activeCount()
+        if (next < 1) return
+        if (next < active)
+          return toast(`You have ${active} active notes. Finish one or move it to Later before lowering the limit.`)
+        store.setWipLimit(next)
         return
+      }
+      case 'park': return parkExtras()
       case 'raise':
         if (s.settings.wipLimit < 50) store.setWipLimit(s.settings.wipLimit + 1)
         return
@@ -1082,7 +1137,7 @@ function onBoardClick(e) {
       case 'rules': return openRules(false)
       case 'backup': return openBackup()
       case 'sync': return openSync()
-      case 'stack': return openStack(actEl.dataset.box, actEl.dataset.p)
+      case 'stack': return toggleStack(actEl.dataset.box, actEl.dataset.p)
       case 'prio': {
         const n = store.note(card.dataset.id)
         const p = (n.priority % 3) + 1

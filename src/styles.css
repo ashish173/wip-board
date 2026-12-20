@@ -36,13 +36,43 @@ input, textarea, select { font: inherit; color: inherit; }
 
 .app {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 262px;
-  gap: 28px;
+  grid-template-columns: minmax(0, 1fr) 196px;
+  gap: 14px;
   align-items: start;
-  padding: 8px 60px 24px 22px;
+  padding: 8px 14px 24px 22px;
   padding-top: max(8px, env(safe-area-inset-top));
-  max-width: 1500px;
 }
+
+/* Later pile: a slim column as tall as the window, so a card dropped
+   anywhere along it lands in the pile; its notes scroll inside it. */
+#aside {
+  position: sticky;
+  top: 8px;
+  height: calc(100vh - 16px);
+  height: calc(100dvh - 16px);
+}
+#aside .later {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 10px 10px;
+  border-radius: 16px;
+  border: 1px dashed transparent;
+}
+#aside .later .notes {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 2px 4px 24px 2px;
+  margin-right: -4px;
+  overscroll-behavior: contain;
+}
+#aside .later .empty { flex: 1; }
+#aside .later .note { min-height: 72px; }
+body.dragging #aside .later { border-color: #b7bde6; background: rgba(66, 82, 184, 0.04); }
+body.dragging #aside .later.drop-hot { background: #e9ebfb; border-color: #8c96df; box-shadow: none; }
 
 .sheet {
   background: var(--sheet);
@@ -148,7 +178,7 @@ input, textarea, select { font: inherit; color: inherit; }
   border: 1px solid var(--line);
   display: grid;
   grid-template-columns: 9fr 5fr 5fr;
-  grid-template-rows: 208px 208px auto;
+  grid-template-rows: minmax(208px, auto) minmax(208px, auto) auto;
   grid-template-areas:
     'waiting inprocess help'
     'waiting done done'
@@ -157,7 +187,7 @@ input, textarea, select { font: inherit; color: inherit; }
 .board.focus { grid-template-columns: 1fr; grid-template-rows: minmax(672px, auto); grid-template-areas: 'focus'; }
 .board.focus .box { grid-area: focus; border: 0; }
 
-.box { position: relative; min-width: 0; padding: 12px 10px 12px; overflow: hidden; transition: background 0.12s; }
+.box { position: relative; min-width: 0; padding: 12px 10px 14px; transition: background 0.12s; }
 .box[data-drop='waiting'] { grid-area: waiting; border-right: 1px solid var(--line); }
 .box[data-drop='inprocess'] { grid-area: inprocess; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .box[data-drop='help'] { grid-area: help; border-bottom: 1px solid var(--line); }
@@ -303,6 +333,32 @@ input, textarea, select { font: inherit; color: inherit; }
 .stack.p2 { background: var(--c-yellow); }
 .stack small { display: block; margin-top: 8px; font-weight: 400; font-size: 10.5px; color: var(--muted); }
 .stack .dot { pointer-events: none; }
+.stack-fold {
+  min-height: 86px;
+  border: 1.5px dashed #c3c7d3;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px;
+}
+.stack-fold:hover { background: #f6f7fb; color: var(--ink); }
+.btn-park {
+  margin-left: 6px;
+  border: 0;
+  background: #b3261e;
+  color: #fff;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+}
 
 /* ---------- legend + calendar ---------- */
 .legend { grid-area: legend; border-top: 1px solid var(--line); border-right: 1px solid var(--line); padding: 12px 14px 14px; }
@@ -530,7 +586,6 @@ details.more[open] summary { margin-bottom: 12px; }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
 
-.stack-list { display: grid; grid-template-columns: repeat(auto-fill, 110px); gap: 7px; }
 
 .auth-tabs { display: flex; gap: 8px; margin-bottom: 16px; }
 .status-line { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 0 0 14px; }
@@ -563,9 +618,12 @@ details.more[open] summary { margin-bottom: 12px; }
 body.dragging .toast { display: none; }
 
 /* ---------- responsive ---------- */
-@media (max-width: 1180px) {
+@media (max-width: 1100px) {
   .app { grid-template-columns: minmax(0, 1fr); padding: 8px 16px 24px; gap: 18px; }
-  .later { padding: 6px 8px 20px; }
+  #aside { position: static; height: auto; }
+  #aside .later { height: auto; display: block; padding: 6px 8px 20px; min-height: 140px; }
+  #aside .later .notes { overflow: visible; grid-template-columns: repeat(auto-fill, 116px); padding: 0; margin: 0; }
+  #aside .later .note { min-height: 98px; }
 }
 
 @media (max-width: 720px) {
@@ -587,12 +645,12 @@ body.dragging .toast { display: none; }
   .box { min-height: 118px; border-right: 0 !important; border-bottom: 1px solid var(--line); }
   .box[data-drop='done'] { border-bottom: 0; }
   .legend { border-right: 0; }
-  .notes, .later .notes { grid-template-columns: repeat(auto-fill, 142px); gap: 8px; }
+  .notes, .later .notes, #aside .later .notes { grid-template-columns: repeat(auto-fill, 142px); gap: 8px; }
   .later .note { min-height: 98px; }
   .board.focus .notes { grid-template-columns: repeat(auto-fill, 142px); }
   .dialog { border-radius: 22px; padding: 18px 16px 20px; }
 }
 
 @media (max-width: 340px) {
-  .notes, .later .notes, .board.focus .notes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .notes, .later .notes, #aside .later .notes, .board.focus .notes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
