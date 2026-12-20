@@ -40,6 +40,11 @@ const ICON = {
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg>'
 }
 
+const RESIZER_ATTRS = 'role="separator" aria-orientation="vertical" tabindex="0" title="Drag to resize. Double-click to reset."'
+const RESIZERS =
+  `<div class="col-resizer r-waiting" data-resize="waiting" aria-label="Resize the Waiting column" ${RESIZER_ATTRS}></div>` +
+  `<div class="col-resizer r-inproc" data-resize="inproc" aria-label="Resize In Process and Help Needed" ${RESIZER_ATTRS}></div>`
+
 const ui = { focus: null, open: new Set() } // open: stacks expanded in place, as "box:priority"
 
 // ---------------------------------------------------------------- helpers
@@ -89,14 +94,18 @@ const root = document.getElementById('app')
 root.innerHTML = `
   <div class="app">
     <main class="sheet" id="sheet"></main>
-    <aside id="aside"></aside>
+    <aside id="aside">
+      <div class="later-resizer" data-resize="later" role="separator" aria-orientation="vertical" aria-label="Resize the Later pile" tabindex="0" title="Drag to resize. Double-click to reset."></div>
+      <div id="asideInner"></div>
+    </aside>
   </div>
   <div class="trash" data-drop="delete">${ICON.trash}<span>Drop here to delete</span></div>
   <div id="layer"></div>
   <div id="toastLayer" aria-live="polite"></div>`
 
 const sheet = document.getElementById('sheet')
-const aside = document.getElementById('aside')
+const asideEl = document.getElementById('aside')
+const aside = document.getElementById('asideInner')
 const layer = document.getElementById('layer')
 const toastLayer = document.getElementById('toastLayer')
 const trash = document.querySelector('.trash')
@@ -305,8 +314,9 @@ function render() {
         <div class="wip-status"><span class="badge ${active >= limit ? 'full' : ''}">${active} / ${limit} active</span>${free}</div>
       </div>
     </div>
-    <section class="board ${ui.focus ? 'focus' : ''}">${boardInner}</section>`
+    <section class="board ${ui.focus ? 'focus' : ''}">${boardInner}${ui.focus ? '' : RESIZERS}</section>`
   aside.innerHTML = ui.focus === 'later' ? '' : laterHTML(g.later)
+  asideEl.classList.toggle('is-empty', ui.focus === 'later')
   window.scrollTo(0, scrollY)
 }
 
@@ -1274,6 +1284,118 @@ render()
 sync.init()
 
 if (!store.get().seenWelcome) openRules(true)
+
+// ---------------------------------------------------------------- column resizing
+// Hover a vertical divider, hold and drag to change widths. Saved per device.
+
+const LAYOUT_KEY = 'wipboard:layout'
+const DEFAULT_LAYOUT = { laterW: 196, waiting: 9 / 19, inproc: 0.5 }
+const STEP = { later: 16, waiting: 0.02, inproc: 0.03 }
+let layout = loadLayout()
+let resize = null
+
+function loadLayout() {
+  try {
+    return { ...DEFAULT_LAYOUT, ...JSON.parse(localStorage.getItem(LAYOUT_KEY) || '{}') }
+  } catch {
+    return { ...DEFAULT_LAYOUT }
+  }
+}
+
+function saveLayout() {
+  try {
+    localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout))
+  } catch {}
+}
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
+
+function applyLayout() {
+  const el = root.querySelector('.app')
+  const w = layout.waiting * 100
+  const rest = 100 - w
+  el.style.setProperty('--later-w', Math.round(layout.laterW) + 'px')
+  el.style.setProperty('--c1', w.toFixed(2) + 'fr')
+  el.style.setProperty('--c2', (rest * layout.inproc).toFixed(2) + 'fr')
+  el.style.setProperty('--c3', (rest * (1 - layout.inproc)).toFixed(2) + 'fr')
+}
+
+function setDim(kind, value) {
+  if (kind === 'later') layout.laterW = clamp(value, 150, Math.max(150, Math.min(640, window.innerWidth * 0.45)))
+  else if (kind === 'waiting') layout.waiting = clamp(value, 0.18, 0.75)
+  else layout.inproc = clamp(value, 0.2, 0.8)
+  applyLayout()
+}
+
+function resizeTo(kind, x) {
+  if (kind === 'later') return setDim('later', asideEl.getBoundingClientRect().right - x - 7)
+  const board = sheet.querySelector('.board')
+  if (!board) return
+  const r = board.getBoundingClientRect()
+  if (kind === 'waiting') return setDim('waiting', (x - r.left) / r.width)
+  const start = r.left + r.width * layout.waiting
+  setDim('inproc', (x - start) / (r.width * (1 - layout.waiting)))
+}
+
+document.addEventListener(
+  'pointerdown',
+  (e) => {
+    const h = e.target.closest('[data-resize]')
+    if (!h || e.button !== 0) return
+    e.preventDefault()
+    e.stopPropagation()
+    resize = { kind: h.dataset.resize, pid: e.pointerId }
+    try { h.setPointerCapture(e.pointerId) } catch {}
+    h.classList.add('active')
+    document.body.classList.add('resizing')
+  },
+  true
+)
+
+document.addEventListener(
+  'pointermove',
+  (e) => {
+    if (!resize || e.pointerId !== resize.pid) return
+    e.preventDefault()
+    resizeTo(resize.kind, e.clientX)
+  },
+  { passive: false }
+)
+
+function endResize() {
+  if (!resize) return
+  resize = null
+  document.querySelectorAll('[data-resize].active').forEach((h) => h.classList.remove('active'))
+  document.body.classList.remove('resizing')
+  saveLayout()
+}
+document.addEventListener('pointerup', endResize)
+document.addEventListener('pointercancel', endResize)
+
+document.addEventListener('dblclick', (e) => {
+  const h = e.target.closest('[data-resize]')
+  if (!h) return
+  const k = h.dataset.resize
+  const key = k === 'later' ? 'laterW' : k
+  layout[key] = DEFAULT_LAYOUT[key]
+  applyLayout()
+  saveLayout()
+  toast('Width reset')
+})
+
+document.addEventListener('keydown', (e) => {
+  const h = e.target.closest?.('[data-resize]')
+  if (!h || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return
+  e.preventDefault()
+  const k = h.dataset.resize
+  const dir = e.key === 'ArrowRight' ? 1 : -1
+  // the Later pile grows to the left, so its arrows feel reversed
+  if (k === 'later') setDim('later', layout.laterW - dir * STEP.later)
+  else setDim(k, layout[k] + dir * STEP[k])
+  saveLayout()
+})
+
+applyLayout()
 
 // keep "3d" ages and today's calendar cell current
 setInterval(() => !drag && render(), 60000)

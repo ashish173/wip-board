@@ -36,7 +36,7 @@ input, textarea, select { font: inherit; color: inherit; }
 
 .app {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 196px;
+  grid-template-columns: minmax(0, 1fr) min(var(--later-w, 196px), 45vw);
   gap: 14px;
   align-items: start;
   padding: 8px 14px 24px 22px;
@@ -63,7 +63,7 @@ input, textarea, select { font: inherit; color: inherit; }
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 8px;
   padding: 2px 4px 24px 2px;
   margin-right: -4px;
@@ -71,8 +71,41 @@ input, textarea, select { font: inherit; color: inherit; }
 }
 #aside .later .empty { flex: 1; }
 #aside .later .note { min-height: 72px; }
+#asideInner { height: 100%; }
 body.dragging #aside .later { border-color: #b7bde6; background: rgba(66, 82, 184, 0.04); }
 body.dragging #aside .later.drop-hot { background: #e9ebfb; border-color: #8c96df; box-shadow: none; }
+
+/* Column dividers: hover shows a line and a resize cursor; hold and drag to resize. */
+.col-resizer, .later-resizer {
+  position: relative;
+  z-index: 6;
+  width: 12px;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+.col-resizer::after, .later-resizer::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 3px;
+  transform: translateX(-50%);
+  border-radius: 2px;
+  background: var(--indigo);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.col-resizer:hover::after, .later-resizer:hover::after,
+.col-resizer:focus-visible::after, .later-resizer:focus-visible::after { opacity: 0.45; }
+.col-resizer.active::after, .later-resizer.active::after { opacity: 0.85; }
+.col-resizer { justify-self: end; margin-right: -6.5px; }
+.r-waiting { grid-row: 1 / 4; grid-column: 1 / 2; }
+.r-inproc { grid-row: 1 / 2; grid-column: 2 / 3; }
+.later-resizer { position: absolute; top: 0; bottom: 0; left: -13px; }
+#aside.is-empty .later-resizer { display: none; }
+body.resizing, body.resizing * { cursor: col-resize !important; user-select: none !important; -webkit-user-select: none !important; }
 
 .sheet {
   background: var(--sheet);
@@ -177,7 +210,7 @@ body.dragging #aside .later.drop-hot { background: #e9ebfb; border-color: #8c96d
   margin-top: 10px;
   border: 1px solid var(--line);
   display: grid;
-  grid-template-columns: 9fr 5fr 5fr;
+  grid-template-columns: minmax(0, var(--c1, 9fr)) minmax(0, var(--c2, 5fr)) minmax(0, var(--c3, 5fr));
   grid-template-rows: minmax(208px, auto) minmax(208px, auto) auto;
   grid-template-areas:
     'waiting inprocess help'
@@ -621,6 +654,8 @@ body.dragging .toast { display: none; }
 @media (max-width: 1100px) {
   .app { grid-template-columns: minmax(0, 1fr); padding: 8px 16px 24px; gap: 18px; }
   #aside { position: static; height: auto; }
+  #asideInner { height: auto; }
+  .later-resizer { display: none; }
   #aside .later { height: auto; display: block; padding: 6px 8px 20px; min-height: 140px; }
   #aside .later .notes { overflow: visible; grid-template-columns: repeat(auto-fill, 116px); padding: 0; margin: 0; }
   #aside .later .note { min-height: 98px; }
@@ -646,6 +681,7 @@ body.dragging .toast { display: none; }
   .box[data-drop='done'] { border-bottom: 0; }
   .legend { border-right: 0; }
   .notes, .later .notes, #aside .later .notes { grid-template-columns: repeat(auto-fill, 142px); gap: 8px; }
+  .col-resizer { display: none; }
   .later .note { min-height: 98px; }
   .board.focus .notes { grid-template-columns: repeat(auto-fill, 142px); }
   .dialog { border-radius: 22px; padding: 18px 16px 20px; }
