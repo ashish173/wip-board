@@ -45,6 +45,8 @@ const RESIZERS =
   `<div class="col-resizer r-waiting" data-resize="waiting" aria-label="Resize the Waiting column" ${RESIZER_ATTRS}></div>` +
   `<div class="col-resizer r-inproc" data-resize="inproc" aria-label="Resize In Process and Help Needed" ${RESIZER_ATTRS}></div>`
 
+const MOVE_ORDER = ['waiting', 'inprocess', 'help', 'done', 'later']
+
 const ui = { focus: null, open: new Set() } // open: stacks expanded in place, as "box:priority"
 
 // ---------------------------------------------------------------- helpers
@@ -613,11 +615,44 @@ function openView(id) {
        ${n.body ? `<div class="body">${esc(n.body)}</div>` : ''}
      </div>
      <dl class="facts">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+     <div class="field move-field">
+       <div class="field-label" id="mv-label">Move to</div>
+       <div class="chips move-chips" role="group" aria-labelledby="mv-label">${MOVE_ORDER.map(
+         (s) =>
+           `<button type="button" class="chip ${s === n.status ? 'here' : ''}" data-to="${s}" aria-pressed="false" ${s === n.status ? 'disabled title="Already here"' : ''}>${LABEL[s]}</button>`
+       ).join('')}</div>
+     </div>
+     <div class="move-confirm" hidden>
+       <button class="btn-primary" data-r="move"></button>
+       <button class="btn-secondary" data-r="cancel-move">Cancel</button>
+     </div>
      <button class="btn-primary" data-r="edit">Edit</button>`,
     { kind: 'view' }
   )
   dlg.querySelector('[data-r="x"]').addEventListener('click', () => closeDialog())
-  dlg.querySelector('[data-r="edit"]').addEventListener('click', () => openEdit(id))
+  const editBtn = dlg.querySelector('[data-r="edit"]')
+  editBtn.addEventListener('click', () => openEdit(id))
+  const confirmBox = dlg.querySelector('.move-confirm')
+  const moveBtn = dlg.querySelector('[data-r="move"]')
+  const chips = dlg.querySelectorAll('[data-to]')
+  let target = null
+  const pick = (to) => {
+    target = to
+    chips.forEach((c) => {
+      c.classList.toggle('on', c.dataset.to === to)
+      c.setAttribute('aria-pressed', c.dataset.to === to)
+    })
+    confirmBox.hidden = !to
+    editBtn.hidden = !!to
+    if (to) moveBtn.textContent = `Move to ${LABEL[to]}`
+  }
+  chips.forEach((c) => c.addEventListener('click', () => !c.disabled && pick(target === c.dataset.to ? null : c.dataset.to)))
+  dlg.querySelector('[data-r="cancel-move"]').addEventListener('click', () => pick(null))
+  moveBtn.addEventListener('click', () => {
+    if (!target) return
+    closeDialog()
+    requestMove(id, target)
+  })
 }
 
 function openEdit(id) {
