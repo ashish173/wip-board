@@ -76,7 +76,13 @@ function weekStart() {
   return d.getTime()
 }
 
-const byPriority = (a, b) => a.priority - b.priority || Date.parse(a.enteredAt) - Date.parse(b.enteredAt)
+// Within each priority: notes with a due date first (soonest first), then
+// undated notes, oldest first.
+const byPriority = (a, b) =>
+  a.priority - b.priority ||
+  (a.due ? 0 : 1) - (b.due ? 0 : 1) ||
+  (a.due && b.due && a.due !== b.due ? (a.due < b.due ? -1 : 1) : 0) ||
+  Date.parse(a.enteredAt) - Date.parse(b.enteredAt)
 
 function grouped() {
   const g = { waiting: [], inprocess: [], help: [], done: [], later: [] }
@@ -169,19 +175,22 @@ function notesHTML(list, box, allowStacks) {
   }
   // A stack opens in place: its notes join the box as normal, draggable cards,
   // followed by a small control to fold them back into a stack.
-  const stackHTML = stacks
-    .map(({ p, notes }) => {
-      const colour = p === 3 ? 'green' : 'yellow'
-      if (ui.open.has(`${box}:${p}`)) {
-        return (
-          notes.map((n) => cardHTML(n)).join('') +
-          `<button class="stack-fold" data-act="stack" data-box="${box}" data-p="${p}" aria-label="Stack the ${colour} notes again"><span class="ldot p${p}"></span>Stack ${notes.length} ${colour}</button>`
-        )
-      }
-      return `<button class="stack p${p}" data-act="stack" data-box="${box}" data-p="${p}" aria-label="Open stack of ${notes.length} ${colour} notes"><span class="dot p${p}"></span>${notes.length} ${colour} notes<small>tap to open</small></button>`
-    })
+  // Groups always read red, yellow, green, whether stacked or not.
+  const stackOf = Object.fromEntries(stacks.map((st) => [st.p, st.notes]))
+  const stackHTML = (p, notes) => {
+    const colour = p === 3 ? 'green' : 'yellow'
+    if (ui.open.has(`${box}:${p}`)) {
+      return (
+        notes.map((n) => cardHTML(n)).join('') +
+        `<button class="stack-fold" data-act="stack" data-box="${box}" data-p="${p}" aria-label="Stack the ${colour} notes again"><span class="ldot p${p}"></span>Stack ${notes.length} ${colour}</button>`
+      )
+    }
+    return `<button class="stack p${p}" data-act="stack" data-box="${box}" data-p="${p}" aria-label="Open stack of ${notes.length} ${colour} notes"><span class="dot p${p}"></span><b class="stack-n">${notes.length}</b> ${colour} notes<small>tap to open</small></button>`
+  }
+  const html = [1, 2, 3]
+    .map((p) => (stackOf[p] ? stackHTML(p, stackOf[p]) : shown.filter((n) => n.priority === p).map((n) => cardHTML(n)).join('')))
     .join('')
-  return `<div class="notes">${shown.map((n) => cardHTML(n)).join('')}${stackHTML}</div>`
+  return `<div class="notes">${html}</div>`
 }
 
 function boxHead(status, count) {
