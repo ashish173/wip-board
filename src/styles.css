@@ -599,7 +599,15 @@ body.dragging { cursor: grabbing; user-select: none; -webkit-user-select: none; 
 .chip:disabled { color: #a0a4ae; cursor: not-allowed; }
 .chip.here { background: #f1f2f6; border-style: dashed; }
 .move-field { margin-bottom: 12px; }
-.move-confirm[hidden], [data-r="edit"][hidden] { display: none; }
+.move-confirm[hidden], .view-actions[hidden] { display: none; }
+.view-actions { display: flex; gap: 8px; align-items: stretch; }
+.view-actions .btn-primary { flex: 1; }
+.btn-delete { flex: none; width: 48px; border: 1px solid #f0c9c9; border-radius: 999px; background: #fff; color: #c0392b; display: grid; place-items: center; cursor: pointer; }
+.btn-delete:hover { background: #fdf1f1; border-color: #e59b9b; }
+.btn-delete svg { width: 19px; height: 19px; }
+.toast.timed { overflow: hidden; }
+.toast-bar { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: #b9c1ff; transform-origin: left; animation: toast-life var(--life) linear forwards; }
+@keyframes toast-life { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 .chip .ldot { width: 9px; height: 9px; }
 .swatches { display: flex; gap: 9px; }
 .swatch { width: 35px; height: 35px; border-radius: 8px; border: 1px solid rgba(30, 34, 50, 0.1); padding: 0; }

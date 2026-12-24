@@ -45,6 +45,7 @@ const RESIZERS =
   `<div class="col-resizer r-waiting" data-resize="waiting" aria-label="Resize the Waiting column" ${RESIZER_ATTRS}></div>` +
   `<div class="col-resizer r-inproc" data-resize="inproc" aria-label="Resize In Process and Help Needed" ${RESIZER_ATTRS}></div>`
 
+const DELETE_UNDO_MS = 7000
 const MOVE_ORDER = ['waiting', 'inprocess', 'help', 'done', 'later']
 
 const ui = { focus: null, open: new Set() } // open: stacks expanded in place, as "box:priority"
@@ -331,9 +332,10 @@ function updateChip() {
 // ---------------------------------------------------------------- toast
 
 let toastTimer = null
-function toast(msg, undoSnap) {
+function toast(msg, undoSnap, { ms } = {}) {
   clearTimeout(toastTimer)
-  toastLayer.innerHTML = `<div class="toast" role="status"><span>${esc(msg)}</span>${undoSnap ? '<button type="button">Undo</button>' : ''}</div>`
+  const life = ms || (undoSnap ? 6000 : 2600)
+  toastLayer.innerHTML = `<div class="toast ${ms ? 'timed' : ''}" role="status" style="--life:${life}ms"><span>${esc(msg)}</span>${undoSnap ? '<button type="button">Undo</button>' : ''}${ms ? '<i class="toast-bar" aria-hidden="true"></i>' : ''}</div>`
   if (undoSnap) {
     toastLayer.querySelector('button').addEventListener('click', () => {
       if (undoWouldOverflow(undoSnap)) return toast("Can't undo: your board is at its WIP limit")
@@ -341,7 +343,7 @@ function toast(msg, undoSnap) {
       toast('Undone')
     })
   }
-  toastTimer = setTimeout(() => (toastLayer.innerHTML = ''), undoSnap ? 6000 : 2600)
+  toastTimer = setTimeout(() => (toastLayer.innerHTML = ''), life)
 }
 
 // ---------------------------------------------------------------- dialogs
@@ -626,12 +628,20 @@ function openView(id) {
        <button class="btn-primary" data-r="move"></button>
        <button class="btn-secondary" data-r="cancel-move">Cancel</button>
      </div>
-     <button class="btn-primary" data-r="edit">Edit</button>`,
+     <div class="view-actions">
+       <button class="btn-primary" data-r="edit">Edit</button>
+       <button class="btn-delete" data-r="del" aria-label="Delete note" title="Delete note">${ICON.trash}</button>
+     </div>`,
     { kind: 'view' }
   )
   dlg.querySelector('[data-r="x"]').addEventListener('click', () => closeDialog())
   const editBtn = dlg.querySelector('[data-r="edit"]')
   editBtn.addEventListener('click', () => openEdit(id))
+  const actions = dlg.querySelector('.view-actions')
+  dlg.querySelector('.view-actions [data-r="del"]').addEventListener('click', () => {
+    closeDialog()
+    doDelete(id)
+  })
   const confirmBox = dlg.querySelector('.move-confirm')
   const moveBtn = dlg.querySelector('[data-r="move"]')
   const chips = dlg.querySelectorAll('[data-to]')
@@ -643,7 +653,7 @@ function openView(id) {
       c.setAttribute('aria-pressed', c.dataset.to === to)
     })
     confirmBox.hidden = !to
-    editBtn.hidden = !!to
+    actions.hidden = !!to
     if (to) moveBtn.textContent = `Move to ${LABEL[to]}`
   }
   chips.forEach((c) => c.addEventListener('click', () => !c.disabled && pick(target === c.dataset.to ? null : c.dataset.to)))
@@ -770,7 +780,7 @@ function askHelp(id) {
 function doDelete(id) {
   const snap = store.snapshot([id])
   store.deleteNote(id)
-  toast('Note deleted', snap)
+  toast('Note deleted', snap, { ms: DELETE_UNDO_MS })
 }
 
 function requestMove(id, to) {
