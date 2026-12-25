@@ -298,6 +298,17 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 }
 .note-meta { margin-top: 9px; font-size: 10.5px; color: var(--muted); line-height: 1.35; display: flex; flex-direction: column; }
 .note-meta .overdue { color: #c0392b; font-weight: 600; }
+/* Due within 4 days: red rises from the bottom a step each day */
+.note[data-due] { background-image: linear-gradient(to top, rgba(214, 40, 40, 0.62) 0%, rgba(214, 40, 40, 0.5) calc(var(--due-h) - 18%), rgba(214, 40, 40, 0) var(--due-h)); }
+.note[data-due="4"] { --due-h: 30%; }
+.note[data-due="3"] { --due-h: 50%; }
+.note[data-due="2"] { --due-h: 70%; }
+.note[data-due="1"] { --due-h: 90%; }
+.note[data-due="0"] { --due-h: 118%; }
+.note[data-due="over"] { background-image: linear-gradient(to top, rgba(200, 30, 30, 0.85), rgba(214, 40, 40, 0.6)); }
+.note[data-due] .note-meta .age { color: #4a2a2a; }
+.due-pill { align-self: flex-start; padding: 2px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 700; background: #fff; color: #b3261e; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
+.note[data-due="0"] .due-pill, .note[data-due="over"] .due-pill { background: #b3261e; color: #fff; }
 .note-meta .age { position: absolute; left: 9px; bottom: 7px; font-weight: 600; color: #7a7e8a; }
 .dot {
   position: absolute;

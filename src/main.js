@@ -64,6 +64,13 @@ function fmtDue(due) {
   return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 }
 
+const DUE_SOON_DAYS = 4
+// Whole days from today to the due date (negative once overdue), or null.
+function daysLeft(due) {
+  if (!due) return null
+  return Math.round((Date.parse(due) - Date.parse(todayKey())) / 86400000)
+}
+
 function daysIn(n) {
   return Math.floor((Date.now() - Date.parse(n.enteredAt)) / 86400000)
 }
@@ -138,9 +145,15 @@ function syncChipHTML() {
 function cardHTML(n, { interactive = true } = {}) {
   const done = n.status === 'done'
   const meta = []
-  if (n.due && !done) {
-    const over = n.due < todayKey()
-    meta.push(`<span class="${over ? 'overdue' : ''}">due ${esc(fmtDue(n.due))}</span>`)
+  const left = done ? null : daysLeft(n.due)
+  let dueAttr = ''
+  if (left !== null && left <= DUE_SOON_DAYS) {
+    // Due soon: the red rises a step each day and a countdown replaces the date.
+    const label = left < 0 ? `${-left} day${left === -1 ? '' : 's'} late` : left === 0 ? 'Due today' : `${left} day${left === 1 ? '' : 's'} left`
+    dueAttr = ` data-due="${left < 0 ? 'over' : left}"`
+    meta.push(`<span class="due-pill">${label}</span>`)
+  } else if (n.due && !done) {
+    meta.push(`<span>due ${esc(fmtDue(n.due))}</span>`)
   }
   if (n.body) meta.push('<span>✎ note</span>')
   const days = daysIn(n)
@@ -153,7 +166,7 @@ function cardHTML(n, { interactive = true } = {}) {
     done || !interactive
       ? ''
       : `<button class="kit ${n.fullKit ? 'on' : ''}" data-act="kit" aria-label="Full kit ${n.fullKit ? 'ready' : 'not ready'}. Tap to change">${ICON.check}</button>`
-  return `<div class="note c-${esc(n.color)} ${done ? 'is-done' : ''}" data-id="${esc(n.id)}" role="button" tabindex="0" aria-label="${esc(n.title)}">
+  return `<div class="note c-${esc(n.color)} ${done ? 'is-done' : ''}"${dueAttr} data-id="${esc(n.id)}" role="button" tabindex="0" aria-label="${esc(n.title)}">
     ${dot}
     <div class="note-title">${done ? `<del>${esc(n.title)}</del>` : esc(n.title)}</div>
     ${meta.length || age ? `<div class="note-meta">${meta.join('')}${age}</div>` : ''}
